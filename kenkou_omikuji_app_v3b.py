@@ -30,7 +30,10 @@ log_file = os.path.join(documents_path, "kenkou_omikuji_log.csv")
 
 # ログ読み込み or 初期化
 if os.path.exists(log_file):
-    log_df = pd.read_csv(log_file)
+    try:
+        log_df = pd.read_csv(log_file)
+    except pd.errors.EmptyDataError:
+        log_df = pd.DataFrame(columns=["名前", "日付", "アドバイス"])
 else:
     log_df = pd.DataFrame(columns=["名前", "日付", "アドバイス"])
 
@@ -57,6 +60,8 @@ def animate_text(text, index=0):
 
 # おみくじを引く処理
 def draw_omikuji():
+    global log_df  # ← 関数の最初で宣言！
+
     name = simpledialog.askstring("お名前", "あなたのお名前を入力してください：", parent=root)
     if not name:
         return
@@ -66,8 +71,6 @@ def draw_omikuji():
     if ((log_df["名前"] == name) & (log_df["日付"] == today)).any():
         messagebox.showinfo("お知らせ", f"{name}さんは今日はすでに引いています。")
         return
-
-    global log_df  # ← この位置で宣言することでエラー回避！
 
     advice = random.choice(advice_list)
     animate_text(advice)
