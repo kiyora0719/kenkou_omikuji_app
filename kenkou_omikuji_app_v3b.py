@@ -1,11 +1,10 @@
-from datetime import datetime
-import tkinter as tk
-from tkinter import simpledialog, messagebox
-import random
+import streamlit as st
 import pandas as pd
+import random
+from datetime import datetime
 import os
 
-# アドバイスリスト（くじの中身）
+# アドバイスリスト
 advice_list = [
     "主食・主菜・副菜をバランスよく食べましょう。",
     "野菜や果物を積極的に取り入れてみましょう。",
@@ -24,83 +23,44 @@ advice_list = [
     "毎日コツコツ、無理のない健康習慣を続けましょう。",
 ]
 
-# 保存パス（ユーザーのドキュメント内にCSV保存）
+# CSVファイルの保存先（ドキュメントフォルダ内）
 documents_path = os.path.join(os.path.expanduser("~"), "Documents")
+os.makedirs(documents_path, exist_ok=True)
 log_file = os.path.join(documents_path, "kenkou_omikuji_log.csv")
 
-# ログ読み込み or 初期化
+# ログ読み込み
 if os.path.exists(log_file):
     try:
         log_df = pd.read_csv(log_file)
-    except pd.errors.EmptyDataError:
+    except:
         log_df = pd.DataFrame(columns=["名前", "日付", "アドバイス"])
 else:
     log_df = pd.DataFrame(columns=["名前", "日付", "アドバイス"])
 
-# GUI本体
-root = tk.Tk()
-root.title("健康おみくじ")
-root.geometry("520x480")
-root.configure(bg="#fff8e1")  # 優しい背景色
+# Streamlit UI
+st.set_page_config(page_title="健康おみくじ", page_icon="🎯")
+st.title("🎯 健康おみくじ")
+st.write("1日1回まで引けるおみくじです。")
 
-# ラベル（タイトル）
-title_label = tk.Label(root, text="健康おみくじ", font=("Yu Gothic", 26, "bold"), bg="#fff8e1", fg="#444")
-title_label.pack(pady=10)
+name = st.text_input("あなたのお名前を入力してください：")
 
-# ラベル（結果表示）
-result_label = tk.Label(root, text="", wraplength=450, font=("Yu Gothic", 22, "bold"),
-                        bg="#fff8e1", fg="#111")
-result_label.pack(pady=30)
-
-# アニメーションで文字を1文字ずつ表示
-def animate_text(text, index=0):
-    if index <= len(text):
-        result_label.config(text=text[:index])
-        root.after(40, animate_text, text, index + 1)
-
-# おみくじを引く処理
-def draw_omikuji():
-    global log_df  # ← 関数の最初で宣言！
-
-    name = simpledialog.askstring("お名前", "あなたのお名前を入力してください：", parent=root)
-    if not name:
-        return
-
+if name:
     today = datetime.now().strftime("%Y-%m-%d")
+    already_drawn = ((log_df["名前"] == name) & (log_df["日付"] == today)).any()
 
-    if ((log_df["名前"] == name) & (log_df["日付"] == today)).any():
-        messagebox.showinfo("お知らせ", f"{name}さんは今日はすでに引いています。")
-        return
-
-    advice = random.choice(advice_list)
-    animate_text(advice)
-
-    log_df = pd.concat(
-        [log_df, pd.DataFrame([[name, today, advice]], columns=["名前", "日付", "アドバイス"])],
-        ignore_index=True
-    )
-    log_df.to_csv(log_file, index=False)
-
-# 履歴を見る処理
-def show_history():
-    name = simpledialog.askstring("お名前", "履歴を見たい方のお名前を入力してください：", parent=root)
-    if not name:
-        return
-
-    user_history = log_df[log_df["名前"] == name]
-    if user_history.empty:
-        messagebox.showinfo("履歴なし", f"{name}さんの履歴はありません。")
+    if already_drawn:
+        st.warning(f"{name} さんは今日はすでに引いています。")
     else:
-        history_text = "\n".join(f"{row['日付']}：{row['アドバイス']}" for _, row in user_history.iterrows())
-        messagebox.showinfo(f"{name}さんの履歴", history_text)
+        if st.button("おみくじを引く"):
+            advice = random.choice(advice_list)
+            st.success(f"✨ 今日のアドバイス ✨\n\n**{advice}**")
+            new_entry = pd.DataFrame([[name, today, advice]], columns=["名前", "日付", "アドバイス"])
+            log_df = pd.concat([log_df, new_entry], ignore_index=True)
+            log_df.to_csv(log_file, index=False)
 
-# ボタン（おみくじ）
-draw_button = tk.Button(root, text="おみくじを引く", font=("Yu Gothic", 16), bg="#ffa", command=draw_omikuji)
-draw_button.pack(pady=10)
-
-# ボタン（履歴）
-history_button = tk.Button(root, text="履歴を見る", font=("Yu Gothic", 14), command=show_history)
-history_button.pack(pady=10)
-
-# メインループ開始
-root.mainloop()
+    if st.button("過去の履歴を見る"):
+        user_history = log_df[log_df["名前"] == name]
+        if user_history.empty:
+            st.info(f"{name} さんの履歴はありません。")
+        else:
+            st.dataframe(user_history.sort_values("日付", ascending=False), use_container_width=True)
